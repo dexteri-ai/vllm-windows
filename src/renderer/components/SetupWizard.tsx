@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, XCircle, Loader2, ArrowRight } from "lucide-react";
+import { CheckCircle2, XCircle, Loader2, ArrowRight, RotateCcw, AlertTriangle } from "lucide-react";
 
 interface Props {
   onComplete: () => void;
@@ -26,6 +26,7 @@ const initialSteps: Step[] = [
 export default function SetupWizard({ onComplete }: Props) {
   const [steps, setSteps] = useState<Step[]>(initialSteps);
   const [running, setRunning] = useState(false);
+  const [retryingStep, setRetryingStep] = useState<string | null>(null);
 
   function updateStep(id: string, update: Partial<Step>) {
     setSteps((prev) => prev.map((s) => (s.id === id ? { ...s, ...update } : s)));
@@ -33,8 +34,10 @@ export default function SetupWizard({ onComplete }: Props) {
 
   async function runChecks() {
     setRunning(true);
-    let allPassed = true;
+    // Reset all steps
+    setSteps(initialSteps.map((s) => ({ ...s, status: "pending", message: "" })));
 
+    // Run all checks (don't stop on first failure)
     for (const step of initialSteps) {
       updateStep(step.id, { status: "checking" });
       try {
@@ -43,24 +46,32 @@ export default function SetupWizard({ onComplete }: Props) {
           status: result.success ? "pass" : "fail",
           message: result.message,
         });
-        if (!result.success) {
-          allPassed = false;
-          break;
-        }
       } catch (err) {
         updateStep(step.id, { status: "fail", message: String(err) });
-        allPassed = false;
-        break;
       }
     }
 
     setRunning(false);
-    if (allPassed) {
-      setTimeout(onComplete, 1500);
+  }
+
+  async function retryStep(stepId: string) {
+    setRetryingStep(stepId);
+    updateStep(stepId, { status: "checking", message: "" });
+    try {
+      const result = await window.api.runSetupStep(stepId);
+      updateStep(stepId, {
+        status: result.success ? "pass" : "fail",
+        message: result.message,
+      });
+    } catch (err) {
+      updateStep(stepId, { status: "fail", message: String(err) });
     }
+    setRetryingStep(null);
   }
 
   const allPassed = steps.every((s) => s.status === "pass");
+  const hasFailures = steps.some((s) => s.status === "fail");
+  const hasRun = steps.some((s) => s.status !== "pending");
 
   return (
     <div className="h-screen flex flex-col bg-neutral-950">
@@ -94,35 +105,68 @@ export default function SetupWizard({ onComplete }: Props) {
                     </div>
                   )}
                 </div>
+                {/* Retry button for failed steps */}
+                {step.status === "fail" && !running && (
+                  <button
+                    onClick={() => retryStep(step.id)}
+                    disabled={retryingStep === step.id}
+                    className="mt-0.5 p-1 rounded hover:bg-neutral-800 text-neutral-500 hover:text-neutral-300 transition-colors"
+                    title="Retry this step"
+                  >
+                    <RotateCcw size={14} className={retryingStep === step.id ? "animate-spin" : ""} />
+                  </button>
+                )}
               </div>
             ))}
           </div>
 
-          {!allPassed ? (
-            <button
-              onClick={runChecks}
-              disabled={running}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white text-black text-sm font-medium hover:bg-neutral-200 transition-colors disabled:opacity-50"
-            >
-              {running ? (
-                <>
-                  <Loader2 size={14} className="animate-spin" />
-                  Checking...
-                </>
-              ) : (
-                <>
-                  Run Setup Checks
-                  <ArrowRight size={14} />
-                </>
-              )}
-            </button>
-          ) : (
+          {allPassed ? (
             <div className="text-center text-emerald-400 text-sm font-medium">
               All checks passed! Launching...
+              {/* Auto-proceed after 1.5s */}
+              <AutoProceed onComplete={onComplete} />
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <button
+                onClick={runChecks}
+                disabled={running}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white text-black text-sm font-medium hover:bg-neutral-200 transition-colors disabled:opacity-50"
+              >
+                {running ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    Checking...
+                  </>
+                ) : (
+                  <>
+                    {hasRun ? "Re-run Checks" : "Run Setup Checks"}
+                    <ArrowRight size={14} />
+                  </>
+                )}
+              </button>
+
+              {/* Skip button when there are failures */}
+              {hasFailures && !running && (
+                <button
+                  onClick={onComplete}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-neutral-700 text-neutral-400 text-sm hover:text-neutral-200 hover:border-neutral-500 transition-colors"
+                >
+                  <AlertTriangle size={14} />
+                  Skip and Continue Anyway
+                </button>
+              )}
             </div>
           )}
         </div>
       </div>
     </div>
   );
+}
+
+function AutoProceed({ onComplete }: { onComplete: () => void }) {
+  useState(() => {
+    setTimeout(onComplete, 1500);
+  });
+  return null;
 }
