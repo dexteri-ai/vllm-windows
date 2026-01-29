@@ -8,7 +8,9 @@
     "dev:renderer": "vite",
     "dev:main": "tsc -p tsconfig.main.json && electron .",
     "build": "tsc -p tsconfig.main.json && vite build",
-    "start": "electron ."
+    "start": "electron .",
+    "package": "npm run build && electron-builder --win",
+    "package:dir": "npm run build && electron-builder --win --dir"
   },
   "keywords": [
     "vllm",
@@ -19,6 +21,30 @@
   ],
   "author": "",
   "license": "MIT",
+  "build": {
+    "appId": "com.vllm-windows.app",
+    "productName": "vLLM Windows",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  },
   "dependencies": {
     "electron": "^40.1.0",
     "electron-builder": "^26.4.0"
