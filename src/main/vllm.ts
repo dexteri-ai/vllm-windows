@@ -4,6 +4,8 @@ import { spawnInWsl, runInWsl } from "./wsl";
 import { ServerConfig, ServerState, LogEntry } from "../shared/types";
 
 let vllmProcess: ChildProcess | null = null;
+let healthInterval: ReturnType<typeof setInterval> | null = null;
+let startupTimeout: ReturnType<typeof setTimeout> | null = null;
 let currentState: ServerState = {
   status: "stopped",
   endpoint: null,
@@ -25,6 +27,42 @@ function setState(patch: Partial<ServerState>) {
 function sendLog(stream: "stdout" | "stderr", text: string) {
   const entry: LogEntry = { timestamp: Date.now(), stream, text };
   broadcast("server:log", entry);
+}
+
+function clearTimers() {
+  if (healthInterval) {
+    clearInterval(healthInterval);
+    healthInterval = null;
+  }
+  if (startupTimeout) {
+    clearTimeout(startupTimeout);
+    startupTimeout = null;
+  }
+}
+
+function startHealthCheck(endpoint: string) {
+  healthInterval = setInterval(async () => {
+    try {
+      const result = await runInWsl(`curl -sf ${endpoint}/health`, undefined, 5000);
+      // Server is alive
+      if (result === undefined && currentState.status === "running") {
+        // health check returned nothing but no error — OK
+      }
+    } catch {
+      if (currentState.status === "running") {
+        setState({
+          status: "error",
+          error: "Server health check failed — process may have crashed",
+        });
+        cleanup();
+      }
+    }
+  }, 15000);
+}
+
+function cleanup() {
+  clearTimers();
+  vllmProcess = null;
 }
 
 export function getServerState(): ServerState {
@@ -51,27 +89,55 @@ export async function startServer(config: ServerConfig): Promise<void> {
 
   vllmProcess = spawnInWsl(args);
 
+  // Startup timeout: if server doesn't start within 120s, error out
+  startupTimeout = setTimeout(() => {
+    if (currentState.status === "starting") {
+      setState({
+        status: "error",
+        endpoint: null,
+        error: "Server startup timed out after 120 seconds",
+      });
+      stopServer();
+    }
+  }, 120000);
+
+  function onStartupDetected() {
+    if (startupTimeout) {
+      clearTimeout(startupTimeout);
+      startupTimeout = null;
+    }
+    const endpoint = `http://localhost:${config.port}`;
+    setState({ status: "running", endpoint });
+    startHealthCheck(endpoint);
+  }
+
   vllmProcess.stdout?.on("data", (data: Buffer) => {
     const text = data.toString();
     sendLog("stdout", text);
-    if (text.includes("Uvicorn running on") || text.includes("Application startup complete")) {
-      setState({ status: "running", endpoint: `http://localhost:${config.port}` });
+    if (
+      currentState.status === "starting" &&
+      (text.includes("Uvicorn running on") || text.includes("Application startup complete"))
+    ) {
+      onStartupDetected();
     }
   });
 
   vllmProcess.stderr?.on("data", (data: Buffer) => {
     const text = data.toString();
     sendLog("stderr", text);
-    if (text.includes("Uvicorn running on") || text.includes("Application startup complete")) {
-      setState({ status: "running", endpoint: `http://localhost:${config.port}` });
+    if (
+      currentState.status === "starting" &&
+      (text.includes("Uvicorn running on") || text.includes("Application startup complete"))
+    ) {
+      onStartupDetected();
     }
   });
 
   vllmProcess.on("exit", (code) => {
-    vllmProcess = null;
+    cleanup();
     if (currentState.status === "stopping") {
       setState({ status: "stopped", endpoint: null });
-    } else {
+    } else if (currentState.status !== "error") {
       setState({
         status: "error",
         endpoint: null,
@@ -81,7 +147,7 @@ export async function startServer(config: ServerConfig): Promise<void> {
   });
 
   vllmProcess.on("error", (err) => {
-    vllmProcess = null;
+    cleanup();
     setState({ status: "error", endpoint: null, error: err.message });
   });
 }
@@ -89,14 +155,15 @@ export async function startServer(config: ServerConfig): Promise<void> {
 export async function stopServer(): Promise<void> {
   if (!vllmProcess) return;
   setState({ status: "stopping" });
-  
+  clearTimers();
+
   // Kill the vLLM process inside WSL
   try {
     await runInWsl("pkill -f 'vllm.entrypoints'");
   } catch {
     // Process may already be dead
   }
-  
+
   vllmProcess.kill();
   vllmProcess = null;
   setState({ status: "stopped", endpoint: null, config: null });

@@ -44,7 +44,21 @@ ipcMain.handle("setup:run-step", async (_, step: SetupStep) => {
 });
 
 ipcMain.handle("server:start", async (_, config) => {
-  await startServer(config);
+  // Validate config
+  if (!config?.model || typeof config.model !== "string" || !config.model.trim()) {
+    throw new Error("Model name is required");
+  }
+  const port = Number(config.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("Port must be between 1 and 65535");
+  }
+  if (config.gpuMemoryUtilization != null) {
+    const gpu = Number(config.gpuMemoryUtilization);
+    if (isNaN(gpu) || gpu <= 0 || gpu > 1) {
+      throw new Error("GPU memory utilization must be between 0 and 1");
+    }
+  }
+  await startServer({ ...config, port });
   return getServerState();
 });
 
@@ -110,7 +124,7 @@ ipcMain.handle("model:download", async (event, modelId: string) => {
 ipcMain.handle("model:list-local", async () => {
   try {
     const output = await runInWsl(
-      "ls -1 ~/.cache/huggingface/hub/models--* 2>/dev/null | sed 's/.*models--//' | sed 's/--/\\//g'"
+      "ls -d ~/.cache/huggingface/hub/models--* 2>/dev/null | xargs -I{} basename {} | sed 's/^models--//' | sed 's/--/\\//g'"
     );
     return output.split("\n").filter(Boolean);
   } catch {

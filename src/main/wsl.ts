@@ -29,9 +29,9 @@ export async function getDefaultDistro(): Promise<string | null> {
   return distros.length > 0 ? distros[0] : null;
 }
 
-export async function runInWsl(command: string, distro?: string): Promise<string> {
+export async function runInWsl(command: string, distro?: string, timeout = 60000): Promise<string> {
   const args = distro ? ["-d", distro, "--", "bash", "-lc", command] : ["--", "bash", "-lc", command];
-  const { stdout } = await exec("wsl", args, { timeout: 30000 });
+  const { stdout } = await exec("wsl", args, { timeout });
   return stdout.trim();
 }
 
