@@ -1,8 +1,8 @@
-import { Server, Package, MessageSquare, ScrollText } from "lucide-react";
+import { Server, Package, MessageSquare, ScrollText, Settings } from "lucide-react";
 
 interface Props {
   current: string;
-  onNavigate: (page: any) => void;
+  onNavigate: (page: string) => void;
   serverStatus: string;
 }
 
@@ -34,7 +34,18 @@ export default function Sidebar({ current, onNavigate, serverStatus }: Props) {
         );
       })}
 
-      <div className="mt-auto mb-2">
+      <div className="mt-auto flex flex-col items-center gap-2 mb-2">
+        <button
+          onClick={() => onNavigate("settings")}
+          title="Settings"
+          className={`w-10 h-10 flex items-center justify-center rounded-lg transition-colors ${
+            current === "settings"
+              ? "bg-neutral-800 text-white"
+              : "text-neutral-500 hover:text-neutral-300 hover:bg-neutral-800/50"
+          }`}
+        >
+          <Settings size={18} />
+        </button>
         <div
           className={`w-2 h-2 rounded-full ${
             serverStatus === "running"

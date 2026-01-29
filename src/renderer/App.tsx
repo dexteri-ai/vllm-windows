@@ -5,9 +5,11 @@ import ModelBrowser from "./components/ModelBrowser";
 import ChatPanel from "./components/ChatPanel";
 import LogViewer from "./components/LogViewer";
 import SetupWizard from "./components/SetupWizard";
+import SettingsPanel from "./components/SettingsPanel";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { useServerState } from "./hooks/useIpc";
 
-type Page = "server" | "models" | "chat" | "logs";
+type Page = "server" | "models" | "chat" | "logs" | "settings";
 
 export default function App() {
   const [page, setPage] = useState<Page>("server");
@@ -37,12 +39,15 @@ export default function App() {
       <div className="drag-region h-9 shrink-0" />
 
       <div className="flex flex-1 min-h-0">
-        <Sidebar current={page} onNavigate={setPage} serverStatus={serverState.status} />
+        <Sidebar current={page} onNavigate={(p) => setPage(p as Page)} serverStatus={serverState.status} />
         <main className="flex-1 min-w-0 overflow-auto">
-          {page === "server" && <ServerPanel />}
-          {page === "models" && <ModelBrowser />}
-          {page === "chat" && <ChatPanel serverState={serverState} />}
-          {page === "logs" && <LogViewer />}
+          <ErrorBoundary>
+            {page === "server" && <ServerPanel />}
+            {page === "models" && <ModelBrowser />}
+            {page === "chat" && <ChatPanel serverState={serverState} />}
+            {page === "logs" && <LogViewer />}
+            {page === "settings" && <SettingsPanel />}
+          </ErrorBoundary>
         </main>
       </div>
 
