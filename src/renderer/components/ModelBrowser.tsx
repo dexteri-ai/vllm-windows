@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Search, Download, Loader2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Search, Download, Loader2, X } from "lucide-react";
 
 interface Model {
   id: string;
@@ -9,11 +9,32 @@ interface Model {
   likes: number;
 }
 
+interface DownloadState {
+  progress: number;
+  status: "downloading" | "complete" | "error";
+  error?: string;
+}
+
 export default function ModelBrowser() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Model[]>([]);
   const [searching, setSearching] = useState(false);
-  const [downloading, setDownloading] = useState<string | null>(null);
+  const [downloads, setDownloads] = useState<Record<string, DownloadState>>({});
+
+  useEffect(() => {
+    const unsub = window.api.onDownloadProgress((progress: unknown) => {
+      const p = progress as { modelId: string; progress: number; status: string; error?: string };
+      setDownloads((prev) => ({
+        ...prev,
+        [p.modelId]: {
+          progress: p.progress,
+          status: p.status as DownloadState["status"],
+          error: p.error,
+        },
+      }));
+    });
+    return () => { unsub(); };
+  }, []);
 
   async function handleSearch() {
     if (!query.trim()) return;
@@ -26,13 +47,12 @@ export default function ModelBrowser() {
     }
   }
 
-  async function handleDownload(modelId: string) {
-    setDownloading(modelId);
-    try {
-      await window.api.downloadModel(modelId);
-    } finally {
-      setDownloading(null);
-    }
+  function handleDownload(modelId: string) {
+    window.api.downloadModel(modelId);
+  }
+
+  function handleCancel(modelId: string) {
+    window.api.cancelDownload(modelId);
   }
 
   function formatNumber(n: number): string {
@@ -69,31 +89,68 @@ export default function ModelBrowser() {
 
       {/* Results */}
       <div className="space-y-2 max-w-xl">
-        {results.map((m) => (
-          <div
-            key={m.id}
-            className="flex items-center gap-3 p-3 rounded-lg bg-neutral-900 border border-neutral-800 hover:border-neutral-700 transition-colors"
-          >
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium truncate">{m.id}</div>
-              <div className="text-xs text-neutral-500 mt-0.5">
-                {formatNumber(m.downloads)} downloads
-              </div>
-            </div>
-            <button
-              onClick={() => handleDownload(m.id)}
-              disabled={downloading === m.id}
-              className="shrink-0 p-2 rounded-lg hover:bg-neutral-800 text-neutral-400 hover:text-neutral-200 transition-colors disabled:opacity-50"
-              title="Download model"
+        {results.map((m) => {
+          const dl = downloads[m.id];
+          const isDownloading = dl?.status === "downloading";
+          const isComplete = dl?.status === "complete";
+          const isError = dl?.status === "error";
+
+          return (
+            <div
+              key={m.id}
+              className="p-3 rounded-lg bg-neutral-900 border border-neutral-800 hover:border-neutral-700 transition-colors"
             >
-              {downloading === m.id ? (
-                <Loader2 size={16} className="animate-spin" />
-              ) : (
-                <Download size={16} />
+              <div className="flex items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-medium truncate">{m.id}</div>
+                  <div className="text-xs text-neutral-500 mt-0.5">
+                    {formatNumber(m.downloads)} downloads
+                  </div>
+                </div>
+
+                {isDownloading ? (
+                  <button
+                    onClick={() => handleCancel(m.id)}
+                    className="shrink-0 p-2 rounded-lg hover:bg-neutral-800 text-amber-400 hover:text-amber-300 transition-colors"
+                    title="Cancel download"
+                  >
+                    <X size={16} />
+                  </button>
+                ) : isComplete ? (
+                  <span className="text-xs text-emerald-400 font-medium px-2">Downloaded</span>
+                ) : (
+                  <button
+                    onClick={() => handleDownload(m.id)}
+                    className="shrink-0 p-2 rounded-lg hover:bg-neutral-800 text-neutral-400 hover:text-neutral-200 transition-colors"
+                    title="Download model"
+                  >
+                    <Download size={16} />
+                  </button>
+                )}
+              </div>
+
+              {/* Progress bar */}
+              {isDownloading && (
+                <div className="mt-2">
+                  <div className="h-1.5 rounded-full bg-neutral-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-amber-400 transition-all"
+                      style={{ width: `${Math.round(dl.progress * 100)}%` }}
+                    />
+                  </div>
+                  <div className="text-[11px] text-neutral-500 mt-1">
+                    {Math.round(dl.progress * 100)}%
+                  </div>
+                </div>
               )}
-            </button>
-          </div>
-        ))}
+
+              {/* Error message */}
+              {isError && dl.error && (
+                <div className="text-xs text-red-400 mt-1">{dl.error}</div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

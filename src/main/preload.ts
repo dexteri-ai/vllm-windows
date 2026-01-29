@@ -27,6 +27,7 @@ const api = {
   // Models
   searchModels: (query: string) => ipcRenderer.invoke("model:search", query),
   downloadModel: (modelId: string) => ipcRenderer.invoke("model:download", modelId),
+  cancelDownload: (modelId: string) => ipcRenderer.invoke("model:cancel-download", modelId),
   onDownloadProgress: (cb: (progress: unknown) => void) => {
     const handler = (_: unknown, progress: unknown) => cb(progress);
     ipcRenderer.on("model:download-progress", handler);

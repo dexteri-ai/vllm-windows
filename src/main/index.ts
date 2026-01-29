@@ -3,6 +3,7 @@ import * as path from "path";
 import { getFullWslStatus, runInWsl } from "./wsl";
 import { startServer, stopServer, getServerState } from "./vllm";
 import { runSetupStep, SetupStep } from "./setup";
+import { downloadModel, cancelDownload } from "./models";
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -110,15 +111,13 @@ ipcMain.handle("model:search", async (_, query: string) => {
   }
 });
 
-ipcMain.handle("model:download", async (event, modelId: string) => {
-  try {
-    const proc = await runInWsl(
-      `python3 -c "from huggingface_hub import snapshot_download; snapshot_download('${modelId}')"`
-    );
-    return { success: true, message: proc };
-  } catch (err) {
-    return { success: false, message: String(err) };
-  }
+ipcMain.handle("model:download", async (_, modelId: string) => {
+  downloadModel(modelId);
+  return { success: true };
+});
+
+ipcMain.handle("model:cancel-download", async (_, modelId: string) => {
+  return cancelDownload(modelId);
 });
 
 ipcMain.handle("model:list-local", async () => {
