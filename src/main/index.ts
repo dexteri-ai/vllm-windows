@@ -4,6 +4,7 @@ import { getFullWslStatus, runInWsl } from "./wsl";
 import { startServer, stopServer, getServerState } from "./vllm";
 import { runSetupStep, SetupStep } from "./setup";
 import { downloadModel, cancelDownload } from "./models";
+import { loadSettings, saveSettings } from "./settings";
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -129,6 +130,14 @@ ipcMain.handle("model:list-local", async () => {
   } catch {
     return [];
   }
+});
+
+ipcMain.handle("settings:get", () => {
+  return loadSettings();
+});
+
+ipcMain.handle("settings:set", (_, settings) => {
+  return saveSettings(settings);
 });
 
 app.whenReady().then(createWindow);

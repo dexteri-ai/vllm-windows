@@ -14,11 +14,24 @@ export default function ServerPanel() {
 
   useEffect(() => {
     window.api.listLocalModels().then(setLocalModels);
+    window.api.getSettings().then((s: Record<string, unknown>) => {
+      if (s.defaultModel) setModel(s.defaultModel as string);
+      if (s.defaultPort) setPort(String(s.defaultPort));
+      if (s.defaultGpuMemoryUtilization) setGpuMemUtil(String(s.defaultGpuMemoryUtilization));
+      if (s.defaultMaxModelLen) setMaxModelLen(s.defaultMaxModelLen as string);
+    });
   }, []);
 
   const isRunning = serverState.status === "running" || serverState.status === "starting";
 
   async function handleStart() {
+    // Save current config as defaults
+    window.api.setSettings({
+      defaultModel: model,
+      defaultPort: parseInt(port),
+      defaultGpuMemoryUtilization: gpuMemUtil ? parseFloat(gpuMemUtil) : 0.9,
+      defaultMaxModelLen: maxModelLen,
+    });
     await window.api.startServer({
       model,
       port: parseInt(port),

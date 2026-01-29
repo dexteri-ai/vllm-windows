@@ -34,6 +34,10 @@ const api = {
     return () => ipcRenderer.removeListener("model:download-progress", handler);
   },
   listLocalModels: () => ipcRenderer.invoke("model:list-local"),
+
+  // Settings
+  getSettings: () => ipcRenderer.invoke("settings:get"),
+  setSettings: (settings: unknown) => ipcRenderer.invoke("settings:set", settings),
 };
 
 contextBridge.exposeInMainWorld("api", api);
